@@ -1,5 +1,13 @@
-import { describe, it, expect } from 'vitest';
-import { extractCanonicalUrl, parseMarkdownFile, buildFileSourceUrl } from './markdown-chunker.js';
+import { describe, it, expect, afterEach } from 'vitest';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import * as path from 'path';
+import {
+  extractCanonicalUrl,
+  parseMarkdownFile,
+  buildFileSourceUrl,
+  parseMarkdownSource,
+} from './markdown-chunker.js';
 import type { SourceConfig } from '../../config/schema.js';
 
 function source(partial: Partial<SourceConfig>): SourceConfig {
@@ -66,5 +74,43 @@ describe('buildFileSourceUrl', () => {
     expect(buildFileSourceUrl(src, 'README.md')).toBe(
       'https://github.com/dodopayments/dodopayments-go/blob/main/README.md'
     );
+  });
+});
+
+describe('parseMarkdownSource chunk ids', () => {
+  let dir: string;
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  function write(file: string, title: string) {
+    const full = path.join(dir, file);
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, `# ${title}\n\n${`${title} body text about payments. `.repeat(20)}`);
+  }
+
+  it('gives files in the same folder distinct ids so none overwrite each other', () => {
+    dir = mkdtempSync(path.join(tmpdir(), 'md-ids-'));
+    write('README.md', 'Readme');
+    write('CONTRIBUTING.md', 'Contributing');
+    write('blog/alpha.md', 'Alpha');
+    write('blog/beta.md', 'Beta');
+
+    const chunks = parseMarkdownSource(
+      source({ name: 'site', displayName: 'Site', type: 'local', skipDirs: [], skipFiles: [] }),
+      dir
+    );
+
+    const ids = chunks.map(c => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        'Site/README.md#0',
+        'Site/CONTRIBUTING.md#0',
+        'Site/blog/alpha.md#0',
+        'Site/blog/beta.md#0',
+      ])
+    );
+    const beta = chunks.find(c => c.id === 'Site/blog/beta.md#0');
+    expect(beta?.documentPath).toBe('Site/blog/beta.md');
+    expect(beta?.content).toContain('Beta body text');
   });
 });
