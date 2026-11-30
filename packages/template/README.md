@@ -116,12 +116,13 @@ npm run deploy
 
 ## Source Types
 
-| Type     | Description                          |
-| -------- | ------------------------------------ |
-| `github` | Fetch from GitHub repository         |
-| `gitlab` | Fetch from GitLab (or self-hosted)   |
-| `local`  | Local file path                      |
-| `url`    | Remote URL                           |
+| Type      | Description                                   |
+| --------- | --------------------------------------------- |
+| `github`  | Fetch from GitHub repository                  |
+| `gitlab`  | Fetch from GitLab (or self-hosted)            |
+| `local`   | Local file path                               |
+| `url`     | Remote URL                                    |
+| `sitemap` | Crawl a live docs website via its sitemap.xml |
 
 ## Project Structure
 
@@ -131,7 +132,7 @@ npm run deploy
 │   │   ├── chunkers/     # MDX, Markdown, OpenAPI chunkers
 │   │   └── core/         # Shared utilities
 │   ├── embeddings/       # Embedding generation (OpenAI, Gemini, Cohere, Voyage, Ollama)
-│   ├── sources/          # GitHub, GitLab, local, URL fetchers
+│   ├── sources/          # GitHub, GitLab, local, URL, sitemap fetchers
 │   ├── config/           # Config schema and loader
 │   └── types/            # TypeScript types
 ├── cloudflare-worker/    # MCP server deployment

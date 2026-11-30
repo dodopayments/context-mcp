@@ -15,6 +15,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { DocChunk, ChunkConfig } from '../../types/index.js';
 import { SourceConfig } from '../../config/schema.js';
+import { fileToPagePath } from '../../sources/page-paths.js';
 import {
   DEFAULT_CHUNK_CONFIG,
   cleanHeading,
@@ -130,6 +131,10 @@ export function buildFileSourceUrl(source: SourceConfig, file: string): string {
   const baseUrl = source.baseUrl?.replace(/\/$/, '');
   if (source.repository) {
     return `https://github.com/${source.repository}/blob/main/${file}`;
+  }
+  if (source.type === 'sitemap' && source.url) {
+    // Sitemap pages mirror their URL path on disk (see pageUrlToFile).
+    return `${new URL(source.url).origin}/${fileToPagePath(file)}`;
   }
   if (source.type === 'url') {
     if (source.followLinks) {

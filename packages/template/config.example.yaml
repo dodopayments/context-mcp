@@ -131,6 +131,25 @@ sources:
   #   parser: markdown
   #   gitlabHost: gitlab.example.com # optional; omit for gitlab.com
 
+  # ---------------------------------------------------------------------------
+  # Example 6: Live docs website (no source repo needed)
+  # ---------------------------------------------------------------------------
+  # Use 'sitemap' to index a site you only have as rendered HTML (a third-party
+  # docs site, a help center). Pages listed in its sitemap.xml are downloaded,
+  # converted to Markdown, and cited with their real page URLs. robots.txt is
+  # respected, including Crawl-delay.
+  # - name: help-center
+  #   displayName: 'Help Center'
+  #   type: sitemap
+  #   url: https://help.mycompany.com # site root, or the sitemap.xml itself
+  #   parser: markdown # required for sitemap sources
+  #   crawl:
+  #     include: ['/articles/**'] # optional URL path globs (* and **)
+  #     exclude: ['/articles/legacy/**']
+  #     maxPages: 500 # default 500
+  #     concurrency: 2 # parallel requests (default 2)
+  #     delayMs: 500 # minimum gap between requests (default 500)
+
 # =============================================================================
 # REINDEXING SETTINGS
 # =============================================================================
