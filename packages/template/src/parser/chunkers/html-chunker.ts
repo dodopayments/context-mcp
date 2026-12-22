@@ -111,6 +111,12 @@ export function extractMainHtml(html: string): { title: string; contentHtml: str
     root.querySelectorAll(selector).forEach(el => el.remove());
   }
 
+  // Heading permalinks (Mintlify, Docusaurus) are "#" links with no visible
+  // text; left in, every heading reads "[](#install)Install".
+  root.querySelectorAll('a[href^="#"]').forEach(a => {
+    if (!a.text.replace(/[\s\u200B]/g, '')) a.remove();
+  });
+
   // Find the best main-content container, else fall back to <body> or root.
   let container: HTMLElement | null = null;
   for (const selector of MAIN_CONTENT_SELECTORS) {
@@ -119,7 +125,14 @@ export function extractMainHtml(html: string): { title: string; contentHtml: str
   }
   if (!container) container = root.querySelector('body') ?? root;
 
-  return { title, contentHtml: container.innerHTML };
+  // Prism (Docusaurus) ends each code line with <br>, which turndown's fenced
+  // code rule drops, so multi-line code collapsed onto one line. <pre> content
+  // stays raw text in node-html-parser, so rewrite it in the HTML string.
+  const contentHtml = container.innerHTML.replace(/<pre\b[\s\S]*?<\/pre>/gi, pre =>
+    pre.replace(/<br\s*\/?>/gi, '\n')
+  );
+
+  return { title, contentHtml };
 }
 
 /**
