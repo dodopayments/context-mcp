@@ -18,6 +18,7 @@ import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
 import { onePerPage } from './one-per-page';
 import { preferDocs } from './prefer-docs';
+import { overLimit, tooManyRequests } from './rate-limit';
 
 // =============================================================================
 // TYPES
@@ -44,6 +45,10 @@ interface Env {
   MAX_RERANK_CHARS: string;
   // Score multiplier for GitHub README results, so docs pages win close calls. 1 turns it off.
   GITHUB_SCORE_FACTOR?: string;
+
+  // Per-IP limits (`ratelimits` in wrangler.jsonc)
+  HOST_LIMITER?: RateLimit;
+  SEARCH_LIMITER?: RateLimit;
 }
 
 interface SearchResult {
@@ -208,7 +213,7 @@ function formatResults(results: SearchResult[], query: string): string {
 
 // Stateless: a fresh server per request, no Durable Object or session storage.
 // The only tool is a pure search, so there is no per-session state to keep.
-function createServer(env: Env): McpServer {
+function createServer(env: Env, request: Request): McpServer {
   const server = new McpServer({
     name: 'dodo-knowledge-mcp',
     version: '1.0.0',
@@ -237,6 +242,15 @@ function createServer(env: Env): McpServer {
       },
     },
     async ({ query, limit }) => {
+      // Counted per call, not per request: one JSON-RPC batch can hold many calls.
+      if (await overLimit(env.SEARCH_LIMITER, request)) {
+        return {
+          content: [
+            { type: 'text', text: 'Too many searches from this IP. Wait a minute, then retry.' },
+          ],
+          isError: true,
+        };
+      }
       try {
         // Built per call, not per request: initialize and tools/list never need it.
         const pinecone = new Pinecone({ apiKey: env.PINECONE_API_KEY });
@@ -370,6 +384,8 @@ function generateLandingPage(baseUrl: string): string {
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    if (await overLimit(env.HOST_LIMITER, request)) return tooManyRequests();
+
     const url = new URL(request.url);
 
     // MCP endpoint (Streamable HTTP)
@@ -390,7 +406,7 @@ export default {
           },
         });
       }
-      return createMcpHandler(createServer(env), { route: '/mcp' })(request, env, ctx);
+      return createMcpHandler(createServer(env, request), { route: '/mcp' })(request, env, ctx);
     }
 
     // Health check endpoint
@@ -451,6 +467,8 @@ export default {
             headers: { 'Content-Type': 'application/json', ...corsHeaders },
           });
         }
+
+        if (await overLimit(env.SEARCH_LIMITER, request)) return tooManyRequests();
 
         const pinecone = new Pinecone({ apiKey: env.PINECONE_API_KEY });
         const results = await searchDocs(pinecone, env, query, limit);

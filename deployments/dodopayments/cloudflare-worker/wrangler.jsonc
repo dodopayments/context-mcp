@@ -35,6 +35,14 @@
     "GITHUB_SCORE_FACTOR": "0.8"
   },
 
+  // Per client IP and Cloudflare location. SEARCH_LIMITER counts only searches (an embedding,
+  // a Pinecone query and a rerank each). A namespace_id is account-wide: Workers that use the
+  // same one share counters.
+  "ratelimits": [
+    { "name": "HOST_LIMITER", "namespace_id": "1004", "simple": { "limit": 300, "period": 60 } },
+    { "name": "SEARCH_LIMITER", "namespace_id": "1005", "simple": { "limit": 120, "period": 60 } }
+  ],
+
   // Enable observability. Sample 1% of invocations: this worker serves tens of
   // millions of requests a month, and Workers Logs bills per event.
   "observability": {

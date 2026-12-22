@@ -56,7 +56,7 @@ const ctx = {
   props: {},
 } as unknown as ExecutionContext;
 
-async function rpc(body: object, headers: Record<string, string> = {}) {
+async function rpc(body: object, headers: Record<string, string> = {}, limiters: object = {}) {
   const res = await worker.fetch(
     new Request('https://mcp.test/mcp', {
       method: 'POST',
@@ -67,7 +67,7 @@ async function rpc(body: object, headers: Record<string, string> = {}) {
       },
       body: JSON.stringify(body),
     }),
-    env,
+    { ...env, ...limiters },
     ctx
   );
   const text = await res.text();
@@ -135,5 +135,78 @@ describe('/mcp (stateless)', () => {
     expect(res.status).toBe(405);
     expect(res.headers.get('Allow')).toBe('POST');
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
+  });
+});
+
+describe('rate limits', () => {
+  const ip = { 'cf-connecting-ip': '203.0.113.7' };
+  const call = (id: number) => ({
+    jsonrpc: '2.0',
+    id,
+    method: 'tools/call',
+    params: { name: 'search_docs', arguments: { query: 'webhooks' } },
+  });
+  /** Allows `allowed` calls, then refuses. */
+  const limiter = (allowed: number) => ({
+    limit: vi.fn(async (_: { key: string }) => ({ success: allowed-- > 0 })),
+  });
+  const broken = {
+    limit: async () => {
+      throw new Error('limiter down');
+    },
+  };
+  const search = (limiters: object, headers: Record<string, string> = ip) =>
+    worker.fetch(
+      new Request('https://mcp.test/search?query=webhooks', { headers }),
+      { ...env, ...limiters },
+      ctx
+    );
+
+  beforeEach(() => query.mockClear());
+
+  it('answers 429 with a JSON-RPC error and Retry-After over the host limit', async () => {
+    const HOST_LIMITER = limiter(1);
+    expect((await rpc(call(1), ip, { HOST_LIMITER })).res.status).toBe(200);
+    const { res, json } = await rpc(call(2), ip, { HOST_LIMITER });
+    expect(res.status).toBe(429);
+    expect(res.headers.get('Retry-After')).toBe('60');
+    expect(json).toMatchObject({ jsonrpc: '2.0', error: { code: -32000 }, id: null });
+    expect(HOST_LIMITER.limit).toHaveBeenCalledWith({ key: '203.0.113.7' });
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a search over the search limit without calling Pinecone', async () => {
+    const SEARCH_LIMITER = limiter(1);
+    expect((await rpc(call(1), ip, { SEARCH_LIMITER })).json.result.isError).toBeUndefined();
+    const { res, json } = await rpc(call(2), ip, { SEARCH_LIMITER });
+    expect(res.status).toBe(200);
+    expect(json.result.isError).toBe(true);
+    expect((await search({ SEARCH_LIMITER })).status).toBe(429);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not count tools/list as a search', async () => {
+    const SEARCH_LIMITER = limiter(0);
+    const { json } = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, ip, {
+      SEARCH_LIMITER,
+    });
+    expect(json.result.tools).toHaveLength(1);
+    expect(SEARCH_LIMITER.limit).not.toHaveBeenCalled();
+  });
+
+  it('counts each search of a JSON-RPC batch', async () => {
+    const SEARCH_LIMITER = limiter(1);
+    await rpc([call(1), call(2), call(3)], ip, { SEARCH_LIMITER });
+    expect(SEARCH_LIMITER.limit).toHaveBeenCalledTimes(3);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails open without a binding, on a limiter error and without a client IP', async () => {
+    expect((await search({})).status).toBe(200);
+    expect((await search({ HOST_LIMITER: broken, SEARCH_LIMITER: broken })).status).toBe(200);
+    // A service binding call (dodopayments-api-mcp-server) carries no client IP.
+    const refuse = limiter(0);
+    expect((await search({ HOST_LIMITER: refuse, SEARCH_LIMITER: refuse }, {})).status).toBe(200);
+    expect(refuse.limit).not.toHaveBeenCalled();
   });
 });
