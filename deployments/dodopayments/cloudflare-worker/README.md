@@ -89,6 +89,10 @@ To create an API token:
 | `/search` | GET/POST | REST API for direct search |
 | `/health` | GET | Health check endpoint |
 
+### Rate limits
+
+Per client IP, set in `ratelimits` in `wrangler.jsonc`: 300 requests a minute in total, and 120 searches a minute (`search_docs` and `/search`). Over the limit, a request gets `429` with `Retry-After`, and a `search_docs` call gets a tool error.
+
 ### REST API Usage
 
 ```bash
