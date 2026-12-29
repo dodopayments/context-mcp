@@ -101,6 +101,30 @@ describe('htmlToMarkdown', () => {
     expect(markdown).not.toContain('NAV LINKS');
     expect(markdown).not.toContain('SITE FOOTER');
   });
+
+  it('drops heading permalinks but keeps real in-page links', () => {
+    const { markdown } = htmlToMarkdown(
+      `<main>
+        <h2 id="install"><a href="#install" class="anchor-link"></a>Install</h2>
+        <h2 id="usage">Usage<a href="#usage" class="hash-link">​</a></h2>
+        <p>See <a href="#install">the install step</a>.</p>
+      </main>`
+    );
+    expect(markdown).toContain('## Install');
+    expect(markdown).toContain('## Usage');
+    expect(markdown).not.toMatch(/\[[\s​]*\]\(#/);
+    expect(markdown).toContain('[the install step](#install)');
+  });
+
+  it('keeps line breaks in Prism code blocks that end each line with <br>', () => {
+    const { markdown } = htmlToMarkdown(
+      `<main><pre><code>` +
+        `<div class="token-line"><span>const a = 1;</span><br/></div>` +
+        `<div class="token-line"><span>const b = 2;</span><br/></div>` +
+        `</code></pre></main>`
+    );
+    expect(markdown).toContain('const a = 1;\nconst b = 2;');
+  });
 });
 
 describe('findHtmlFiles', () => {

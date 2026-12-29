@@ -184,7 +184,7 @@ these in sync with your `config.yaml`.
 
 Define where your documentation lives. You can have multiple sources.
 
-<Tabs items={['GitHub Repository', 'GitLab Repository']}>
+<Tabs items={['GitHub Repository', 'GitLab Repository', 'Website (sitemap)']}>
 
 <Tab value="GitHub Repository">
 
@@ -225,6 +225,38 @@ sources:
     baseUrl: https://docs.example.com
     gitlabHost: gitlab.example.com # optional, defaults to gitlab.com
 ```
+
+</Tab>
+
+<Tab value="Website (sitemap)">
+
+Index a live docs site when you don't have its source, such as a third-party
+docs site or a help center. ContextMCP reads the site's `sitemap.xml` (following
+sitemap index files), converts each page to Markdown, and cites the real page
+URL in search results.
+
+```yaml
+sources:
+  - name: help-center
+    displayName: "Help Center"
+    type: sitemap
+    url: https://help.example.com # site root, or the sitemap.xml itself
+    parser: markdown # required for sitemap sources
+    crawl:
+      include: ["/articles/**"] # optional URL path globs
+      exclude: ["/articles/legacy/**"]
+      maxPages: 500 # default 500
+      concurrency: 2 # parallel requests, default 2
+      delayMs: 500 # minimum gap between requests, default 500
+      respectRobotsTxt: true # default true
+```
+
+When `url` is the site root, the sitemap is taken from `robots.txt`, falling
+back to `/sitemap.xml`. Only pages on the same host are crawled. In globs, `*`
+matches within one path segment and `**` matches across segments. `robots.txt`
+rules and `Crawl-delay` are honored for the `ContextMCP` user agent; requests
+send `ContextMCP (+https://github.com/dodopayments/context-mcp)` unless you set
+`crawl.userAgent`.
 
 </Tab>
 

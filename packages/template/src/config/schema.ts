@@ -18,7 +18,7 @@ export const SourceSchema = z
     displayName: z.string().optional(),
 
     // Source type
-    type: z.enum(['github', 'gitlab', 'local', 'url']),
+    type: z.enum(['github', 'gitlab', 'local', 'url', 'sitemap']),
 
     // GitHub / GitLab sources
     repository: z.string().optional(),
@@ -43,6 +43,22 @@ export const SourceSchema = z
         hostAllowlist: z.array(z.string()).default([]),
         appendExtension: z.string().default(''),
         maxPages: z.number().int().positive().max(2000).default(500),
+      })
+      .optional(),
+
+    // Sitemap sources: `url` is the site (or its sitemap.xml). Pages listed in
+    // the sitemap are downloaded, converted to Markdown and indexed.
+    crawl: z
+      .object({
+        // URL path globs, e.g. "/docs/**". `*` stays within one path segment.
+        include: z.array(z.string()).default([]),
+        exclude: z.array(z.string()).default([]),
+        maxPages: z.number().int().positive().max(5000).default(500),
+        // Parallel page requests, and the minimum gap between request starts.
+        concurrency: z.number().int().min(1).max(10).default(2),
+        delayMs: z.number().int().min(0).default(500),
+        respectRobotsTxt: z.boolean().default(true),
+        userAgent: z.string().min(1).optional(),
       })
       .optional(),
 
@@ -80,7 +96,7 @@ export const SourceSchema = z
       if ((data.type === 'github' || data.type === 'gitlab') && !data.repository) {
         return false;
       }
-      if (data.type === 'url' && !data.url) {
+      if ((data.type === 'url' || data.type === 'sitemap') && !data.url) {
         return false;
       }
       if (data.type === 'local' && !data.localPath) {
@@ -90,9 +106,13 @@ export const SourceSchema = z
     },
     {
       message:
-        'Source must have repository (for github/gitlab), url (for url), or localPath (for local)',
+        'Source must have repository (for github/gitlab), url (for url/sitemap), or localPath (for local)',
     }
-  );
+  )
+  .refine(data => data.type !== 'sitemap' || data.parser === 'markdown', {
+    message: "Sitemap sources save pages as Markdown: use parser 'markdown'",
+    path: ['parser'],
+  });
 
 // =============================================================================
 // MAIN CONFIG SCHEMA
